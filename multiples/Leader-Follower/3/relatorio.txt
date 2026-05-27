@@ -2,25 +2,25 @@
 ==================================================
 📊 RELATÓRIO DE MÉTRICAS DA MISSÃO (LEADER-FOLLOWER)
 ==================================================
-⏱️ Tempo Total de Convergência: 105.42 segundos
+⏱️ Tempo Total de Convergência: 162.39 segundos
 💾 Arquivos salvos: resultados.csv e relatorio.txt
 📈 Benchmark Global atualizado: comparativo_computacional.csv
 --------------------------------------------------
-Drone 0: Voou 40.97m | Margem Segurança (Obs): 0.04m
-Drone 1: Voou 49.81m | Margem Segurança (Obs): 0.46m
-Drone 2: Voou 45.83m | Margem Segurança (Obs): 0.55m
-Drone 3: Voou 52.37m | Margem Segurança (Obs): 0.96m
-Drone 4: Voou 47.60m | Margem Segurança (Obs): 1.03m
-Drone 5: Voou 53.95m | Margem Segurança (Obs): 1.51m
-Drone 6: Voou 41.58m | Margem Segurança (Obs): 1.51m
-Drone 7: Voou 42.17m | Margem Segurança (Obs): 1.56m
+Drone 0: Voou 62.64m | Margem Segurança (Obs): 0.09m
+Drone 1: Voou 66.37m | Margem Segurança (Obs): 0.40m
+Drone 2: Voou 66.07m | Margem Segurança (Obs): 0.59m
+Drone 3: Voou 64.58m | Margem Segurança (Obs): 0.91m
+Drone 4: Voou 64.88m | Margem Segurança (Obs): 1.01m
+Drone 5: Voou 63.83m | Margem Segurança (Obs): 1.48m
+Drone 6: Voou 63.68m | Margem Segurança (Obs): 1.52m
+Drone 7: Voou 62.64m | Margem Segurança (Obs): 1.47m
 --------------------------------------------------
-📏 Distância média percorrida pelo enxame: 46.78m
+📏 Distância média percorrida pelo enxame: 64.34m
 --------------------------------------------------
 💻 CUSTO COMPUTACIONAL DO ALGORITMO
 --------------------------------------------------
-⏱️ Tempo Médio de Cálculo por Loop: 0.1008 ms
-⚠️ Pico Máximo de Cálculo (Gargalo): 0.8109 ms
-🧠 Uso Médio de CPU do Algoritmo: 1.86%
-📦 Consumo de RAM (Pico): 51.97 MB
+⏱️ Tempo Médio de Cálculo por Loop: 0.1957 ms
+⚠️ Pico Máximo de Cálculo (Gargalo): 0.8509 ms
+🧠 Uso Médio de CPU do Algoritmo: 1.79%
+📦 Consumo de RAM (Pico): 52.61 MB
 ==================================================

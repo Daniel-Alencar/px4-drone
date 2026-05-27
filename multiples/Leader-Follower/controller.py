@@ -18,7 +18,7 @@ ALTITUDE = 10.0
 KP = 1.0          # Ganho Proporcional do Seguidor (Feedback)
 MAX_STEP = 1.0    # Passo máximo de navegação
 
-# Obstáculos Virtuais no plano NED (Apenas para o Logger medir a colisão)
+# Obstáculos Virtuais no plano NED
 RAIO_CILINDRO = 1.5   
 OBSTACULOS_ESTATICOS = [
     np.array([20.0, 0.0]), 
@@ -34,16 +34,15 @@ OBSTACULOS_ESTATICOS = [
 ]
 
 # Definição da Formação em "V" (NED: Norte, Leste)
-# Norte negativo significa ficar atrás do líder
 DESIRED_OFFSETS = {
-    0: np.array([0.0, 0.0]),    # Líder (Ponta do V)
-    1: np.array([-3.0, -3.0]),  # Seguidor 1 (Esquerda)
-    2: np.array([-3.0, 3.0]),   # Seguidor 2 (Direita)
-    3: np.array([-6.0, -6.0]),  # Seguidor 3 (Esquerda)
-    4: np.array([-6.0, 6.0]),   # Seguidor 4 (Direita)
-    5: np.array([-9.0, -9.0]),  # Seguidor 5 (Esquerda)
-    6: np.array([-9.0, 9.0]),   # Seguidor 6 (Direita)
-    7: np.array([-12.0, -12.0]) # Seguidor 7 (Esquerda extra)
+    0: np.array([0.0, 0.0]),      # Posição 0: Bico da Seta (Centro Virtual)
+    1: np.array([-3.0, 3.0]),     # Asa Direita
+    2: np.array([-3.0, -3.0]),    # Asa Esquerda
+    3: np.array([-6.0, 6.0]),     # Asa Direita
+    4: np.array([-6.0, -6.0]),    # Asa Esquerda
+    5: np.array([-9.0, 9.0]),     # Asa Direita
+    6: np.array([-9.0, -9.0]),    # Asa Esquerda
+    7: np.array([-12.0, -12.0])
 }
 
 # -----------------------
@@ -130,11 +129,13 @@ if __name__ == "__main__":
     start_all.set()
     time.sleep(15)
 
-    # O Objetivo do Líder é ir para 40m ao Norte
-    P_GOAL = np.array([40.0, 0.0])
-
-    print("\n🎯 INICIANDO LEADER-FOLLOWER")
-    print(f"Líder (Drone 0) vai para {P_GOAL}. Seguidores manterão formação em V.")
+    # --- CONTROLE DE FASES ---
+    P_GOAL_FINAL = np.array([40.0, 0.0])
+    
+    print("\n📐 FASE 1: Montando a Formação (Líder aguardando na origem)...")
+    P_GOAL_ATUAL = np.array([0.0, 0.0]) # O Líder fica parado no início
+    fase_atual = 1
+    tempo_fase_1 = 60.0 # 60 segundos para eles montarem o "V"
 
     # ---------------------------------------------------------
     # INICIALIZAÇÃO DO RASTREAMENTO DE MÉTRICAS E BENCHMARK
@@ -156,6 +157,13 @@ if __name__ == "__main__":
     # Loop de Controle
     while not all(chegaram):
         tempo_atual = time.time() - tempo_inicio_missao
+        
+        # Gerenciador de Fases
+        if fase_atual == 1 and tempo_atual > tempo_fase_1:
+            print("\n🎯 FASE 2: Formação Montada! Líder indo para o alvo de 40m.")
+            P_GOAL_ATUAL = P_GOAL_FINAL
+            fase_atual = 2
+
         posicoes_atuais_ned = {}
         
         # 1. Coletar e logar posições
@@ -182,26 +190,26 @@ if __name__ == "__main__":
 
             dados_log.append([tempo_atual, i, pos_ned[0], pos_ned[1], distancia_percorrida[i], min_dist_neste_instante])
 
-            # Condição de chegada baseada na posição virtual que ele deveria estar
-            alvo_virtual_i = P_GOAL + DESIRED_OFFSETS[i]
-            dist_ao_alvo = np.linalg.norm(alvo_virtual_i - pos_ned)
+            # Verifica chegada baseada APENAS no objetivo FINAL
+            alvo_final_i = P_GOAL_FINAL + DESIRED_OFFSETS[i]
+            dist_ao_alvo = np.linalg.norm(alvo_final_i - pos_ned)
             if dist_ao_alvo < 2.0:
                 chegaram[i] = True
 
-        # 2. Calcular a Lei de Controle Leader-Follower (Com Cronômetro)
+        # 2. Calcular a Lei de Controle Leader-Follower
         novas_posicoes_ned = {}
         tempo_matematica_iteracao = 0.0
 
-        # --- INÍCIO DO CRONÔMETRO (MATEMÁTICA LF) ---
+        # --- INÍCIO DO CRONÔMETRO ---
         t_inicio = time.perf_counter()
         
         # A) CÁLCULO DO LÍDER (ID 0)
         p_L = posicoes_atuais_ned[0]
-        f_goal = P_GOAL - p_L
-        dist_goal = np.linalg.norm(f_goal)
+        f_goal_lider = P_GOAL_ATUAL - p_L
+        dist_goal = np.linalg.norm(f_goal_lider)
         
         if dist_goal > 0.1:
-            u_L = (f_goal / dist_goal) * MAX_STEP
+            u_L = (f_goal_lider / dist_goal) * MAX_STEP
         else:
             u_L = np.array([0.0, 0.0])
             
@@ -209,16 +217,30 @@ if __name__ == "__main__":
 
         # B) CÁLCULO DOS SEGUIDORES (ID 1 a 7)
         for i in range(1, NUM_DRONES):
+            if chegaram[i]:
+                novas_posicoes_ned[i] = posicoes_atuais_ned[i]
+                continue
+
             p_i = posicoes_atuais_ned[i]
             
-            # Posição desejada = Posição atual do Líder + Offset da Formação
+            # Posição desejada = Posição atual do Líder + Offset
             p_d = p_L + DESIRED_OFFSETS[i]
-            
-            # Erro de rastreamento
             erro = p_d - p_i
             
-            # Lei de Controle (Feedforward do Líder + Feedback do Erro)
-            u_i = u_L + (KP * erro)
+            # --- MÍNIMA MUDANÇA: PROTEÇÃO APENAS NA MONTAGEM INICIAL ---
+            # Desliga completamente após 60 segundos (na Fase 2, vira Leader-Follower puro)
+            f_rep_inicial = np.array([0.0, 0.0])
+            if fase_atual == 1:
+                for j in range(NUM_DRONES):
+                    if i == j: continue
+                    p_j = posicoes_atuais_ned[j]
+                    v_dist = p_i - p_j
+                    dist = np.linalg.norm(v_dist)
+                    if 0.1 < dist < 2.5: # Distância de segurança para não bater hélices
+                        f_rep_inicial += (v_dist / dist) * (2.5 - dist) * 1.5
+            
+            # Lei de Controle (Feedforward do Líder + Feedback do Erro + Proteção Fase 1)
+            u_i = u_L + (KP * erro) + f_rep_inicial
             
             norm_u = np.linalg.norm(u_i)
             if norm_u > MAX_STEP:
@@ -237,6 +259,7 @@ if __name__ == "__main__":
 
         # 3. Enviar os Comandos de Movimento
         for i in range(NUM_DRONES):
+            if chegaram[i]: continue
             prox_ned = novas_posicoes_ned[i]
             prox_lat, prox_lon = ned_to_gps(prox_ned[0], prox_ned[1])
             queues_cmd[i].put(("goto", (prox_lat, prox_lon, ALTITUDE)))
@@ -244,7 +267,7 @@ if __name__ == "__main__":
         time.sleep(0.2)
 
     tempo_total = time.time() - tempo_inicio_missao
-    print("\n✅ O Líder chegou ao objetivo e a formação estabilizou!")
+    print("\n✅ O Líder chegou ao objetivo e a missão foi concluída!")
     
     # ---------------------------------------------------------
     # CÁLCULO DAS MÉTRICAS COMPUTACIONAIS
