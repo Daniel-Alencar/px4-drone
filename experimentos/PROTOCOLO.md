@@ -103,6 +103,15 @@ trocada de 90° para 0° e `linear_velocity` de `0 5 0` para `5 0 0`.
 - **Erro de forma da formação em V:** média por drone da distância ao lugar ideal, depois de
   alinhar os centroides. É calculado para todos os algoritmos e separado dentro e fora da zona de
   obstáculos.
+- **Violações de segurança:** % do tempo, ponderado pela duração de cada iteração, em que a menor
+  distância entre pares de drones fica abaixo de 1,0 m (`--d-seguranca`). Segue a definição de
+  Alkhamees et al. (2025).
+- **Tempo de recuperação da formação:** do instante em que o último drone passa de N = 29,5 m
+  (borda do último cilindro) até o erro de formação ficar abaixo de 0,5 m (`--lim-recuperacao`)
+  por 2 s seguidos. Segue a definição de Lu, Zhao e Niu (2025).
+  - Só é calculado em execuções com obstáculos e **sem colisão** com eles. Quem atravessa os
+    cilindros não desfaz a formação, e a métrica não teria sentido.
+  - "Recuperou (%)" é a fração dessas execuções em que a formação se recompôs.
 - **Híbrido:** fração de drone-iterações no modo APF.
 - **Custo computacional:**
   - durante a simulação: tempo de parede e tempo de CPU da thread, por iteração, cronometrando

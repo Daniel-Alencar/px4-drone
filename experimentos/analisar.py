@@ -1,6 +1,6 @@
 """Calcula as métricas de cada execução e agrega por algoritmo x cenário (média ± desvio padrão).
 
-Uso:  python3 analisar.py [--resultados resultados] [--bench 30]
+Uso:  python3 analisar.py [--resultados resultados] [--bench 30] [--d-seguranca 1.0] [--lim-recuperacao 0.5]
 Gera em <resultados>/analise/:
   metricas_por_execucao.csv   uma linha por execução
   resumo_por_condicao.csv     média, dp e n por algoritmo x cenário
@@ -18,6 +18,18 @@ from leis import criar_lei
 
 LIM_COLISAO_DRONES = 0.6   # m entre centros (x500: ~0,5 m de envergadura entre motores)
 LIM_COLISAO_OBST = 0.3     # m de folga até a superfície do cilindro
+
+# Métricas para comparação direta com a literatura (ver principia/revisao_literatura.md):
+#  - violações de segurança (Alkhamees et al., 2025): % do tempo em que a menor distância entre
+#    pares de drones fica abaixo de D_SEGURANCA;
+#  - tempo de recuperação da formação (Lu; Zhao; Niu, 2025): do instante em que o último drone
+#    deixa a zona de obstáculos até o erro de formação ficar abaixo de LIM_RECUPERACAO por
+#    JANELA_RECUPERACAO segundos seguidos. Calculado só em execuções com obstáculos e sem colisão
+#    com eles; "Recuperou (%)" é a fração dessas execuções em que a formação se recompôs.
+D_SEGURANCA = 1.0          # m entre centros (alterável por --d-seguranca)
+LIM_RECUPERACAO = 0.5      # m de erro médio de formação (alterável por --lim-recuperacao)
+JANELA_RECUPERACAO = 2.0   # s em que o erro precisa permanecer abaixo do limite
+N_FIM_OBSTACULOS = OBSTACULOS[:, 0].max() + RAIO_CILINDRO   # 29,5 m: borda Norte do último cilindro
 
 
 def carregar(pasta):
@@ -62,7 +74,9 @@ def metricas(r, df, it):
     iu = np.triu_indices(NUM_DRONES, 1)
     sep = d[:, iu[0], iu[1]].min(axis=1)
     m['separacao_min_m'] = sep.min()
-    m['frac_tempo_sep_menor_1m'] = np.mean(sep < 1.0)
+    # violações de segurança, ponderadas pela duração de cada iteração (o laço não é perfeitamente periódico)
+    dt = np.diff(t, append=t[-1] + (np.median(np.diff(t)) if len(t) > 1 else 0.0))
+    m['violacao_seguranca_pct'] = 100.0 * dt[sep < D_SEGURANCA].sum() / max(dt.sum(), 1e-9)
     m['colisao_entre_drones'] = bool(sep.min() < LIM_COLISAO_DRONES)
     # obstáculos
     obs = obstaculos_do_cenario(r['cenario'])
@@ -81,6 +95,15 @@ def metricas(r, df, it):
         cen = P.mean(axis=1)[:, 0]
         zona = (cen > 12) & (cen < 36)
         m['erro_formacao_zona_obst_m'] = ef[zona].mean() if zona.any() else np.nan
+        # só faz sentido se a formação desviou de fato: quem atravessa os cilindros (colisão) nem se
+        # desfaz e "recuperaria" em 0 s; nesses casos a métrica fica vazia (NaN)
+        if m['colisao_obstaculo']:
+            m['recuperou_formacao'] = np.nan
+            m['tempo_recuperacao_s'] = np.nan
+        else:
+            rec = tempo_recuperacao(t, P, ef)
+            m['recuperou_formacao'] = rec is not None
+            m['tempo_recuperacao_s'] = rec if rec is not None else np.nan
     # híbrido: fração de drone-iterações no modo APF
     if df['modo_apf'].notna().any():
         m['frac_modo_apf'] = df['modo_apf'].dropna().astype(float).mean()
@@ -90,6 +113,29 @@ def metricas(r, df, it):
     m['calc_wall_ms_max'] = it['calc_wall_ms'].max()
     m['calc_cpu_ms_media'] = it['calc_cpu_ms'].mean()
     return m
+
+
+def tempo_recuperacao(t, P, ef):
+    """Segundos entre a saída do último drone da zona de obstáculos (N > N_FIM_OBSTACULOS) e o
+    primeiro instante a partir do qual o erro de formação fica < LIM_RECUPERACAO por
+    JANELA_RECUPERACAO s seguidos (ou até o fim do registro). None se não sair ou não recuperar."""
+    fora = (P[:, :, 0] > N_FIM_OBSTACULOS).all(axis=1)
+    if not fora.any():
+        return None
+    k0 = int(np.argmax(fora))
+    abaixo = ef < LIM_RECUPERACAO
+    k = k0
+    while k < len(t):
+        if not abaixo[k]:
+            k += 1
+            continue
+        fim = k
+        while fim + 1 < len(t) and abaixo[fim + 1]:
+            fim += 1
+        if t[fim] - t[k] >= JANELA_RECUPERACAO or fim == len(t) - 1:
+            return float(t[k] - t[k0])
+        k = fim + 1
+    return None
 
 
 def bench_offline(pastas, repeticoes):
@@ -122,10 +168,16 @@ def fmt(media, dp, n, casas=2):
 
 
 def main():
+    global D_SEGURANCA, LIM_RECUPERACAO
     ap = argparse.ArgumentParser()
     ap.add_argument('--resultados', default=os.path.join(AQUI, 'resultados'))
     ap.add_argument('--bench', type=int, default=0, help='repetições do benchmark offline (0 = não roda)')
+    ap.add_argument('--d-seguranca', type=float, default=D_SEGURANCA,
+                    help='m; distância entre drones abaixo da qual conta violação de segurança')
+    ap.add_argument('--lim-recuperacao', type=float, default=LIM_RECUPERACAO,
+                    help='m; erro de formação abaixo do qual a formação é considerada recuperada')
     a = ap.parse_args()
+    D_SEGURANCA, LIM_RECUPERACAO = a.d_seguranca, a.lim_recuperacao
     pastas = sorted(os.path.dirname(p) for p in glob.glob(os.path.join(a.resultados, '*', 'cen*', 'rep*', 'resumo.json')))
     if not pastas:
         sys.exit(f'nenhum resumo.json em {a.resultados}')
@@ -147,7 +199,9 @@ def main():
     cols = [('Sucesso (%)', 'sucesso', 100, 0), ('Tempo de missão (s)', 'tempo_missao_s', 1, 1),
             ('Travessia (s)', 'tempo_travessia_s', 1, 1), ('Percurso (m)', 'percurso_medio_m', 1, 1),
             ('Eficiência', 'eficiencia_trajeto', 1, 2), ('Erro de formação (m)', 'erro_formacao_medio_m', 1, 2),
-            ('Sep. mín. (m)', 'separacao_min_m', 1, 2), ('Folga obst. (m)', 'folga_min_obstaculo_m', 1, 2),
+            ('Sep. mín. (m)', 'separacao_min_m', 1, 2), (f'Viol. seg. <{D_SEGURANCA:g} m (%)', 'violacao_seguranca_pct', 1, 1),
+            ('Folga obst. (m)', 'folga_min_obstaculo_m', 1, 2), ('Recuperou (%)', 'recuperou_formacao', 100, 0),
+            (f'Recuperação <{LIM_RECUPERACAO:g} m (s)', 'tempo_recuperacao_s', 1, 1),
             ('Cálculo (ms)', 'calc_wall_ms_media', 1, 3), ('Modo APF (%)', 'frac_modo_apf', 100, 0)]
     linhas = ['| Algoritmo | Cen. | n | ' + ' | '.join(c[0] for c in cols) + ' |',
               '|' + '---|' * (3 + len(cols))]
