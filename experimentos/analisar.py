@@ -12,7 +12,7 @@ import numpy as np, pandas as pd
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
-from config import (NUM_DRONES, OFFSETS_V, OBSTACULOS, RAIO_CILINDRO, N_SAIDA_OBSTACULOS, CENARIOS,
+from config import (NUM_DRONES, OFFSETS_V, OBSTACULOS, RAIO_CILINDRO, N_SAIDA_OBSTACULOS, ALTITUDE_QUEDA, CENARIOS,
                     obstaculos_do_cenario)
 from leis import criar_lei
 
@@ -53,12 +53,11 @@ def matrizes(df):
 
 def metricas(r, df, it):
     m = dict(algoritmo=r['algoritmo'], cenario=r['cenario'], repeticao=r['repeticao'],
-             sucesso=bool(r.get('sucesso')), motivo=r.get('motivo'), montagem_ok=r.get('montagem_ok'),
+             sucesso=False, concluiu=bool(r.get('sucesso')), motivo=r.get('motivo'), montagem_ok=r.get('montagem_ok'),
              drones_chegaram=r.get('drones_chegaram'), drones_fora_zona_obst=r.get('drones_fora_zona_obst'))
     if df is None:
         return m
     t, P, V, df = matrizes(df)
-    m['tempo_missao_s'] = r['tempo_missao_s'] if m['sucesso'] else np.nan
     # tempo de travessia: até TODOS os drones passarem de N = 33 m (independe do critério de chegada)
     fora = (P[:, :, 0] > N_SAIDA_OBSTACULOS).all(axis=1)
     m['tempo_travessia_s'] = t[np.argmax(fora)] if fora.any() else np.nan
@@ -85,6 +84,13 @@ def metricas(r, df, it):
         m['folga_min_obstaculo_m'] = dob.min()
         m['colisao_obstaculo'] = bool(dob.min() < LIM_COLISAO_OBST)
         m['drones_com_colisao_obst'] = int((dob.min(axis=0) < LIM_COLISAO_OBST).sum())
+    # sucesso: missão concluída sem queda e sem colisão (o critério de chegada só vê a posição horizontal)
+    alt = df.pivot(index='iteracao', columns='drone', values='alt').values
+    m['drones_caidos'] = int((alt < ALTITUDE_QUEDA).any(axis=0).sum())
+    m['houve_queda'] = m['drones_caidos'] > 0
+    m['sucesso'] = bool(m['concluiu'] and not m['houve_queda'] and not m['colisao_entre_drones']
+                        and not m.get('colisao_obstaculo', False))
+    m['tempo_missao_s'] = r['tempo_missao_s'] if m['sucesso'] else np.nan
     # erro de forma da formação em V (após remover a translação; mesmo cálculo para todos)
     o = OFFSETS_V - OFFSETS_V.mean(axis=0)
     ef = np.linalg.norm((P - P.mean(axis=1, keepdims=True)) - o[None], axis=2).mean(axis=1)
@@ -196,7 +202,8 @@ def main():
     R.insert(0, 'n_execucoes', g.size())
     R.to_csv(os.path.join(saida, 'resumo_por_condicao.csv'))
 
-    cols = [('Sucesso (%)', 'sucesso', 100, 0), ('Tempo de missão (s)', 'tempo_missao_s', 1, 1),
+    cols = [('Sucesso (%)', 'sucesso', 100, 0), ('Concluiu (%)', 'concluiu', 100, 0),
+            ('Com queda (%)', 'houve_queda', 100, 0), ('Tempo de missão (s)', 'tempo_missao_s', 1, 1),
             ('Travessia (s)', 'tempo_travessia_s', 1, 1), ('Percurso (m)', 'percurso_medio_m', 1, 1),
             ('Eficiência', 'eficiencia_trajeto', 1, 2), ('Erro de formação (m)', 'erro_formacao_medio_m', 1, 2),
             ('Sep. mín. (m)', 'separacao_min_m', 1, 2), (f'Viol. seg. <{D_SEGURANCA:g} m (%)', 'violacao_seguranca_pct', 1, 1),

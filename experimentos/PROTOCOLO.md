@@ -46,9 +46,9 @@ encontrou problemas que invalidam parte das comparações do artigo:
 - 8 drones x500, PX4 SITL + Gazebo, altitude de 10 m, laço de controle com espera de 0,2 s e
   comandos `goto_location`, como nos controladores originais.
 - **Fases:**
-  - decolagem;
+  - decolagem, cada drone em uma altitude própria (ver a seção 7);
   - **montagem da formação em V na origem, fora do cronômetro**, até todos os drones estarem a
-    menos de 1,0 m do seu lugar (mínimo de 10 s, máximo de 60 s);
+    menos de 1,0 m do seu lugar (mínimo de 10 s, máximo de 60 s), seguida da descida de todos a 10 m;
   - **navegação cronometrada** até o bico chegar a N = 50 m;
   - pouso.
 - **Chegada:** cada drone a menos de 1,5 m do seu lugar na formação no destino. Exceção: o
@@ -94,7 +94,9 @@ trocada de 90° para 0° e `linear_velocity` de `0 5 0` para `5 0 0`.
 - Em cada repetição, as posições de nascimento recebem um ruído uniforme de ±0,25 m.
 
 ### 2.5 Métricas (analisar.py)
-- **Taxa de sucesso** e **tempo de missão** (só nas execuções com sucesso).
+- **Taxa de sucesso** e **tempo de missão** (só nas execuções com sucesso). Sucesso = missão concluída,
+  sem queda (altitude < 5 m durante a navegação) e sem colisão, com obstáculos ou entre drones.
+  "Concluiu (%)" traz à parte o critério de chegada, que só vê a posição horizontal.
 - **Tempo de travessia:** até todos os drones passarem de N = 33 m. É comparável entre todos os
   algoritmos, porque não depende do critério de chegada.
 - **Percurso médio, eficiência de trajeto** (deslocamento líquido ÷ percurso) e velocidade média.
@@ -195,3 +197,63 @@ texto, à parte destes experimentos.
   `progresso.csv`.
 - Ao final, rode `analisar.py --bench 30` e entregue ao usuário a tabela
   `resultados/analise/resumo_por_condicao.md`.
+
+## 7. Registro do ambiente e das mudanças de infraestrutura (27/12/2026)
+Nenhum ganho nem lei de controle foi alterado.
+
+- **PX4:** v1.17.0, compilado em `~/PX4-Autopilot`. A versão dos experimentos antigos não está
+  registrada no repositório; esta é a versão estável mais próxima dos dados de abril e maio de 2026.
+  Os submódulos do NuttX não foram baixados, porque só servem para placas físicas.
+- **Gazebo:** Harmonic (gz-sim 8), o do ROS 2 Jazzy.
+- **Python:** ambiente virtual em `~/.venvs/px4-drone`, com `mavsdk<4` (3.17.4). A versão 4 mudou a
+  API e não funciona com `missao.py`.
+- **Antes de rodar `lote.py`**, em cada terminal:
+  ```bash
+  source /opt/ros/jazzy/setup.bash
+  export GZ_DISTRO=harmonic PATH=$HOME/.venvs/px4-drone/bin:$PATH
+  ```
+- **Vento (corrige o passo 3.3):** o x500 não tem `enable_wind`, mas **o vento age sobre ele mesmo
+  assim**, pelo arrasto dos rotores no plugin MulticopterMotorModel. Medido em voo pairado, 2 drones
+  por condição:
+
+  | Modelo | Sem vento (`default`) | Vento lateral (`wind_lateral_default`) |
+  |---|---|---|
+  | x500 original | inclinação de 0,0° | 7,0–7,1° contra o vento; mantém a posição (dp de 0,07 m) |
+  | x500 com `enable_wind` no `base_link` | inclinação de 0,0° | não decola e é arrastado para o Leste |
+
+  Por isso, usa-se o **x500 original, sem `enable_wind`**. Nesta versão do PX4 e do Gazebo, a falta
+  de `enable_wind` não significa que o vento não teve efeito.
+- **`--teste` ignora `--cens`:** o código força os cenários 1 e 3. Para testar os cenários com vento,
+  use `--reps 1 --cens 2 4 --saida <outra pasta>`, sem `--teste`.
+- **Disco:** os `.ulg` chegam a ~0,9 GB por execução que vai até o tempo limite. O lote completo
+  poderia passar de 80 GB, por isso foi rodado com `--apagar-ulogs`.
+- **Montagem da formação em altitudes separadas** (`missao.py`, `config.py`; aprovado pelo usuário):
+  - **Motivo:** todos os drones iam para a formação a 10 m de altitude, e a rota do drone 5 cruza as
+    dos drones 0 e 1. No primeiro teste (APF, cen. 1), o drone 5 capotou nesse trecho, antes do
+    cronômetro, e a execução contou como falha do algoritmo. O `montagem_ok` só conferia a posição
+    horizontal e não percebeu a queda.
+  - **Agora:** cada drone decola para uma altitude própria (10 m + 1,5 m × índice), vai para o seu
+    lugar e só então desce a 10 m. Tudo fora do cronômetro. O `resumo.json` ganhou `nivelamento_s`.
+  - Queda, formação não montada em 60 s ou não nivelada em 40 s, antes da navegação, viram erro de
+    infraestrutura, e o lote repete a execução. Antes, a missão seguia mesmo com a formação incompleta.
+  - Os resultados parciais do primeiro teste estão em `resultados_teste_antes_correcao/` e **não devem
+    ser usados** nas análises.
+- **Critério de sucesso** (`analisar.py`; aprovado pelo usuário): no teste, Virtual Structure e
+  Consensus-Based "concluíram" o cenário 1 com 7 e 5 drones caídos. Agora queda ou colisão tira o
+  sucesso da execução (ver 2.5). O campo `sucesso` do `resumo.json` e do `progresso.csv` continua
+  significando só "concluiu"; **para o artigo, use o `analisar.py`**.
+- **Telemetria perdida depois de um acidente** (`missao.py`; aprovado pelo usuário): se a telemetria
+  falhar depois de uma queda ou de uma colisão com obstáculo, a execução é registrada como
+  `falha_navegacao`, com o log salvo, e não é repetida. Antes, o lote repetia a execução até ela
+  terminar, o que favorecia os algoritmos que colidem. Sem acidente, continua sendo erro de
+  infraestrutura.
+- **Teste 4.3 refeito em 27/12/2026:** APF e híbrido têm sucesso nos cenários 1 a 4. Consensus,
+  Leader-Follower e Virtual Structure colidem no cenário 1. O Behavior-Based não conclui o cenário 1,
+  com dois drones presos entre os cilindros.
+- **Lote completo iniciado em 27/12/2026 às 12:29**, com `python lote.py --apagar-ulogs`, sob
+  `systemd-inhibit` para o computador não suspender. Para retomar após uma interrupção, use o mesmo
+  comando (ver o ambiente no início desta seção).
+- **Lote completo concluído em 28/12/2026 às 02:03:** 198 de 198 execuções. Duas tentativas de
+  Behavior-Based cen. 2 rep. 08 não geraram resultado e foram repetidas; a terceira valeu. Uma
+  execução (Leader-Follower cen. 2 rep. 02) terminou como `falha_navegacao`. Tabela em
+  `resultados/analise/resumo_por_condicao.md`, custo offline em `resultados/analise/custo_offline.csv`.

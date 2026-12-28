@@ -31,6 +31,12 @@ TEMPO_LIMITE_MISSAO = 360.0            # s; acima disso a execução é registra
 MONTAGEM_TOL = 1.0      # m, erro máximo de cada drone para considerar a formação montada
 MONTAGEM_MIN = 10.0     # s
 MONTAGEM_MAX = 60.0     # s
+# As rotas da grade de nascimento até o V se cruzam: cada drone vai em uma altitude própria e só
+# depois, já no seu lugar, desce para ALTITUDE.
+ALTITUDES_MONTAGEM = ALTITUDE + 1.5 * np.arange(NUM_DRONES)   # m
+MONTAGEM_TOL_ALT = 0.5  # m, erro máximo de altitude depois do nivelamento
+NIVELAMENTO_MAX = 40.0  # s
+ALTITUDE_QUEDA = 5.0    # m; abaixo disso, antes da navegação, o drone é dado como caído
 
 # Obstáculos: cilindros de raio 1,5 m (mesmas posições do obstacles_world.sdf)
 RAIO_CILINDRO = 1.5

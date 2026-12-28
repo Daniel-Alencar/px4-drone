@@ -5,7 +5,8 @@ Uso (PX4/Gazebo já em execução com os 8 drones):
 Teste sem simulador (modelo cinemático simplificado, só para validar o pipeline):
     python3 missao.py --alg APF --cen 1 --rep 1 --saida /tmp/teste --simulado
 
-Fases: decolagem -> montagem da formação em V na origem (FORA do cronômetro)
+Fases: decolagem -> montagem da formação em V na origem, em altitudes separadas, e nivelamento
+       a 10 m (FORA do cronômetro)
        -> navegação até o destino (cronometrada) -> pouso.
 """
 import argparse, csv, json, math, os, sys, time
@@ -13,7 +14,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from config import (NUM_DRONES, ALTITUDE, PERIODO_LACO, ALVOS_INICIAIS, TEMPO_LIMITE_MISSAO,
-                    MONTAGEM_TOL, MONTAGEM_MIN, MONTAGEM_MAX, CENARIOS, obstaculos_do_cenario)
+                    MONTAGEM_TOL, MONTAGEM_MIN, MONTAGEM_MAX, ALTITUDES_MONTAGEM, MONTAGEM_TOL_ALT,
+                    NIVELAMENTO_MAX, ALTITUDE_QUEDA, RAIO_CILINDRO, CENARIOS, obstaculos_do_cenario)
 from leis import criar_lei
 
 REF_LAT, REF_LON, R_TERRA = 47.397971057728974, 8.5461637398001464, 6371000.0
@@ -96,9 +98,9 @@ class FrotaMAVSDK:
     def dormir(self, s):
         time.sleep(s)
 
-    def decolar(self, alt):
-        for q in self.cmd:
-            q.put(('decolar', alt))
+    def decolar(self, alts):
+        for q, alt in zip(self.cmd, alts):
+            q.put(('decolar', float(alt)))
 
     def estado(self):
         P, V, A = np.zeros((NUM_DRONES, 2)), np.zeros((NUM_DRONES, 2)), np.zeros(NUM_DRONES)
@@ -145,7 +147,7 @@ class FrotaSimulada:
         self.V = np.zeros((NUM_DRONES, 2))
         self.A = np.zeros(NUM_DRONES)
         self.alvo = self.P.copy()
-        self.alt_alvo = 0.0
+        self.alt_alvo = np.zeros(NUM_DRONES)
         self.t = 0.0
         self.vento = {'nenhum': np.zeros(2), 'lateral': np.array([0.0, 0.4]), 'cauda': np.array([0.4, 0.0])}[CENARIOS[cen]['vento']]
 
@@ -164,8 +166,8 @@ class FrotaSimulada:
             self.A += np.clip(self.alt_alvo - self.A, -0.15, 0.15)
         self.t += s
 
-    def decolar(self, alt):
-        self.alt_alvo = alt
+    def decolar(self, alts):
+        self.alt_alvo = np.array(alts, float)
 
     def estado(self):
         self.dormir(self.DT_TELEMETRIA)
@@ -173,15 +175,23 @@ class FrotaSimulada:
 
     def goto(self, i, n, e, alt):
         self.alvo[i] = (n, e)
+        self.alt_alvo[i] = alt
 
     def pousar(self):
-        self.alt_alvo = 0.0
+        self.alt_alvo = np.zeros(NUM_DRONES)
 
     def fechar(self):
         pass
 
 
 # ============================================================================ missão
+def verificar_queda(A, fase):
+    """Queda antes do cronômetro não é falha do algoritmo: vira erro de infraestrutura e o lote repete."""
+    caidos = np.flatnonzero(A < ALTITUDE_QUEDA)
+    if len(caidos):
+        raise RuntimeError(f'queda antes da navegação ({fase}): drones {caidos.tolist()}')
+
+
 def executar(args):
     os.makedirs(args.saida, exist_ok=True)
     frota = FrotaSimulada(args.cen, args.semente) if args.simulado else FrotaMAVSDK()
@@ -191,37 +201,68 @@ def executar(args):
                   obstaculos=CENARIOS[args.cen]['obstaculos'], simulado=args.simulado,
                   inicio=time.strftime('%Y-%m-%d %H:%M:%S'))
     try:
-        # --- decolagem
-        frota.decolar(ALTITUDE)
+        # --- decolagem, cada drone na sua altitude de montagem (as rotas até a formação se cruzam)
+        frota.decolar(ALTITUDES_MONTAGEM)
         t0 = frota.agora()
         while True:
             frota.dormir(1.0)
             _, _, A = frota.estado()
-            if (A > ALTITUDE - 1.0).all() or frota.agora() - t0 > 40:
+            if (A > ALTITUDES_MONTAGEM - 1.0).all() or frota.agora() - t0 > 40:
                 break
-        resumo['decolagem_ok'] = bool((A > ALTITUDE - 1.0).all())
+        resumo['decolagem_ok'] = bool((A > ALTITUDES_MONTAGEM - 1.0).all())
+        verificar_queda(A, 'decolagem')
 
-        # --- montagem da formação (fora do cronômetro)
+        # --- montagem da formação em altitudes separadas (fora do cronômetro)
         for i in range(NUM_DRONES):
-            frota.goto(i, *ALVOS_INICIAIS[i], ALTITUDE)
+            frota.goto(i, *ALVOS_INICIAIS[i], ALTITUDES_MONTAGEM[i])
         t0 = frota.agora()
         while True:
             frota.dormir(1.0)
-            P, _, _ = frota.estado()
+            P, _, A = frota.estado()
             err = np.linalg.norm(P - ALVOS_INICIAIS, axis=1)
             dt = frota.agora() - t0
             if (dt >= MONTAGEM_MIN and (err < MONTAGEM_TOL).all()) or dt > MONTAGEM_MAX:
                 break
-        resumo.update(montagem_ok=bool((err < MONTAGEM_TOL).all()), montagem_s=round(dt, 2),
+        verificar_queda(A, 'montagem')
+        if not (err < MONTAGEM_TOL).all():   # sem todos no lugar, descer poderia causar colisão
+            raise RuntimeError(f'formação não montada em {MONTAGEM_MAX} s; erro máximo {err.max():.2f} m')
+
+        # --- nivelamento: já nos seus lugares, todos vão à altitude da missão (fora do cronômetro)
+        for i in range(NUM_DRONES):
+            frota.goto(i, *ALVOS_INICIAIS[i], ALTITUDE)
+        t1 = frota.agora()
+        while True:
+            frota.dormir(1.0)
+            P, _, A = frota.estado()
+            err = np.linalg.norm(P - ALVOS_INICIAIS, axis=1)
+            nivelada = bool((err < MONTAGEM_TOL).all() and (np.abs(A - ALTITUDE) < MONTAGEM_TOL_ALT).all())
+            if nivelada or frota.agora() - t1 > NIVELAMENTO_MAX:
+                break
+        verificar_queda(A, 'nivelamento')
+        if not nivelada:
+            raise RuntimeError(f'formação não nivelada em {NIVELAMENTO_MAX} s; altitudes {np.round(A, 1).tolist()}')
+        resumo.update(montagem_ok=True, montagem_s=round(dt, 2), nivelamento_s=round(frota.agora() - t1, 2),
                       montagem_erro_max_m=round(float(err.max()), 3))
 
         # --- navegação cronometrada
         log, iters = [], []
         t_ini = frota.agora()
         it, motivo = 0, 'tempo_limite'
+        obst, houve_acidente = obstaculos_do_cenario(args.cen), False
         while True:
             t = frota.agora() - t_ini
-            P, V, A = frota.estado()
+            try:
+                P, V, A = frota.estado()
+            except Exception as ex:
+                # telemetria perdida depois de queda ou colisão é consequência do algoritmo: registra a
+                # falha e salva o log, sem repetir. Sem acidente, é erro de infraestrutura (o lote repete).
+                if not houve_acidente:
+                    raise
+                motivo = 'falha_navegacao'
+                resumo['detalhe_falha'] = repr(ex)
+                break
+            houve_acidente = houve_acidente or bool((A < ALTITUDE_QUEDA).any()) or bool(
+                len(obst) and (np.linalg.norm(P[:, None] - obst[None], axis=2) < RAIO_CILINDRO + 0.3).any())
             fim = lei.concluida(P)
             if fim:
                 motivo = 'concluida'
