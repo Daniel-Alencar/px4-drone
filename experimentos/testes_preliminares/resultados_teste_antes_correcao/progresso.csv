@@ -1,0 +1,8 @@
+quando,algoritmo,cenario,rep,tentativa,retorno,sucesso,motivo,tempo_missao_s,duracao_total_s
+2026-12-27 10:21:09,APF,1,1,1,0,False,tempo_limite,360.488,460.0
+2026-12-27 10:28:47,Leader-Follower,1,1,1,0,False,tempo_limite,360.458,458.3
+2026-12-27 10:36:24,Behavior-Based,1,1,1,0,False,tempo_limite,360.666,456.9
+2026-12-27 10:39:51,Behavior-Based,3,1,1,0,True,concluida,112.005,207.0
+2026-12-27 10:42:59,Hybrid-VS-APF,1,1,1,0,True,concluida,85.347,187.5
+2026-12-27 10:50:35,Consensus-Based,1,1,1,0,False,tempo_limite,360.885,456.2
+2026-12-27 10:54:33,Leader-Follower,3,1,1,0,True,concluida,137.66,237.5

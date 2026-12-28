@@ -1,0 +1,3 @@
+quando,algoritmo,cenario,rep,tentativa,retorno,sucesso,motivo,tempo_missao_s,duracao_total_s
+2026-12-27 12:21:16,Virtual-Structure,1,1,1,0,False,tempo_limite,360.575,472.4
+2026-12-27 12:29:10,Consensus-Based,1,1,1,0,False,tempo_limite,360.51,473.5

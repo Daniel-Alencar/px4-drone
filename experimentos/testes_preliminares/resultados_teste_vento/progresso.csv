@@ -1,0 +1,5 @@
+quando,algoritmo,cenario,rep,tentativa,retorno,sucesso,motivo,tempo_missao_s,duracao_total_s
+2026-12-27 11:55:21,Hybrid-VS-APF,2,1,1,0,True,concluida,91.486,202.8
+2026-12-27 11:57:45,Hybrid-VS-APF,4,1,1,0,True,concluida,34.258,144.7
+2026-12-27 12:01:27,APF,4,1,1,0,True,concluida,110.729,221.3
+2026-12-27 12:05:38,APF,2,1,1,0,True,concluida,141.088,251.2

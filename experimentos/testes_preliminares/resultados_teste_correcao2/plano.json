@@ -1,0 +1,33 @@
+{
+ "px4_dir": "/home/daniel.carvalho/PX4-Autopilot",
+ "saida": "/home/daniel.carvalho/Projetos/Faculdade/TCC/px4-drone/experimentos/resultados_teste_correcao2",
+ "algs": [
+  "Consensus-Based",
+  "Virtual-Structure"
+ ],
+ "cens": [
+  1
+ ],
+ "reps": 1,
+ "reps_sem_desvio": 3,
+ "semente": 2026,
+ "teste": false,
+ "listar": false,
+ "simulado": false,
+ "gui": false,
+ "espera_extra": 10.0,
+ "tentativas": 2,
+ "apagar_ulogs": false,
+ "plano": [
+  [
+   "Virtual-Structure",
+   1,
+   1
+  ],
+  [
+   "Consensus-Based",
+   1,
+   1
+  ]
+ ]
+}

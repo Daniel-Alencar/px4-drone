@@ -236,7 +236,7 @@ Nenhum ganho nem lei de controle foi alterado.
     lugar e só então desce a 10 m. Tudo fora do cronômetro. O `resumo.json` ganhou `nivelamento_s`.
   - Queda, formação não montada em 60 s ou não nivelada em 40 s, antes da navegação, viram erro de
     infraestrutura, e o lote repete a execução. Antes, a missão seguia mesmo com a formação incompleta.
-  - Os resultados parciais do primeiro teste estão em `resultados_teste_antes_correcao/` e **não devem
+  - Os resultados parciais do primeiro teste estão em `testes_preliminares/resultados_teste_antes_correcao/` e **não devem
     ser usados** nas análises.
 - **Critério de sucesso** (`analisar.py`; aprovado pelo usuário): no teste, Virtual Structure e
   Consensus-Based "concluíram" o cenário 1 com 7 e 5 drones caídos. Agora queda ou colisão tira o

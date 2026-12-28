@@ -1,0 +1,88 @@
+{
+ "px4_dir": "/home/daniel.carvalho/PX4-Autopilot",
+ "saida": "/home/daniel.carvalho/Projetos/Faculdade/TCC/px4-drone/experimentos/resultados_teste",
+ "algs": [
+  "APF",
+  "Behavior-Based",
+  "Consensus-Based",
+  "Leader-Follower",
+  "Virtual-Structure",
+  "Hybrid-VS-APF"
+ ],
+ "cens": [
+  1,
+  3
+ ],
+ "reps": 1,
+ "reps_sem_desvio": 1,
+ "semente": 2026,
+ "teste": true,
+ "listar": false,
+ "simulado": false,
+ "gui": false,
+ "espera_extra": 10.0,
+ "tentativas": 2,
+ "apagar_ulogs": false,
+ "plano": [
+  [
+   "APF",
+   1,
+   1
+  ],
+  [
+   "Leader-Follower",
+   1,
+   1
+  ],
+  [
+   "Behavior-Based",
+   1,
+   1
+  ],
+  [
+   "Behavior-Based",
+   3,
+   1
+  ],
+  [
+   "Hybrid-VS-APF",
+   1,
+   1
+  ],
+  [
+   "Consensus-Based",
+   1,
+   1
+  ],
+  [
+   "Leader-Follower",
+   3,
+   1
+  ],
+  [
+   "Hybrid-VS-APF",
+   3,
+   1
+  ],
+  [
+   "Virtual-Structure",
+   3,
+   1
+  ],
+  [
+   "Virtual-Structure",
+   1,
+   1
+  ],
+  [
+   "Consensus-Based",
+   3,
+   1
+  ],
+  [
+   "APF",
+   3,
+   1
+  ]
+ ]
+}

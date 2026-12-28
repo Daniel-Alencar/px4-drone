@@ -1,0 +1,14 @@
+quando,algoritmo,cenario,rep,tentativa,retorno,sucesso,motivo,tempo_missao_s,duracao_total_s
+2026-12-27 11:00:44,APF,1,1,1,0,True,concluida,195.565,314.1
+2026-12-27 11:08:50,Leader-Follower,1,1,1,0,False,tempo_limite,360.601,485.9
+2026-12-27 11:16:46,Behavior-Based,1,1,1,0,False,tempo_limite,360.688,475.6
+2026-12-27 11:20:42,Behavior-Based,3,1,1,0,True,concluida,123.789,236.3
+2026-12-27 11:24:19,Hybrid-VS-APF,1,1,1,0,True,concluida,99.736,216.5
+2026-12-27 11:28:04,Consensus-Based,1,1,1,1,False,erro: Empty(),,225.2
+2026-12-27 11:32:40,Consensus-Based,1,1,2,0,True,concluida,163.991,275.9
+2026-12-27 11:36:21,Leader-Follower,3,1,1,0,True,concluida,112.141,221.3
+2026-12-27 11:38:46,Hybrid-VS-APF,3,1,1,0,True,concluida,34.134,144.3
+2026-12-27 11:41:07,Virtual-Structure,3,1,1,0,True,concluida,31.363,141.1
+2026-12-27 11:44:39,Virtual-Structure,1,1,1,0,True,concluida,99.721,211.9
+2026-12-27 11:48:18,Consensus-Based,3,1,1,0,True,concluida,109.883,219.7
+2026-12-27 11:51:58,APF,3,1,1,0,True,concluida,108.818,219.2

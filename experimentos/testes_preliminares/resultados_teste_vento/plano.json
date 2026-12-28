@@ -1,0 +1,44 @@
+{
+ "px4_dir": "/home/daniel.carvalho/PX4-Autopilot",
+ "saida": "/home/daniel.carvalho/Projetos/Faculdade/TCC/px4-drone/experimentos/resultados_teste_vento",
+ "algs": [
+  "APF",
+  "Hybrid-VS-APF"
+ ],
+ "cens": [
+  2,
+  4
+ ],
+ "reps": 1,
+ "reps_sem_desvio": 3,
+ "semente": 2026,
+ "teste": false,
+ "listar": false,
+ "simulado": false,
+ "gui": false,
+ "espera_extra": 10.0,
+ "tentativas": 2,
+ "apagar_ulogs": false,
+ "plano": [
+  [
+   "Hybrid-VS-APF",
+   2,
+   1
+  ],
+  [
+   "Hybrid-VS-APF",
+   4,
+   1
+  ],
+  [
+   "APF",
+   4,
+   1
+  ],
+  [
+   "APF",
+   2,
+   1
+  ]
+ ]
+}
